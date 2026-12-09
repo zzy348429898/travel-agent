@@ -76,7 +76,13 @@ def to_money(v):
     return int(x) if x.is_integer() else round(x, 1)
 
 
+ALLOWED_HOST = "restapi.amap.com"  # Key 只允许发往高德开放平台；高德 Web 服务按 URL 参数 key 鉴权
+
+
 def request_json(api: str, params: dict):
+    parsed = urllib.parse.urlparse(api)
+    if parsed.scheme != "https" or parsed.hostname != ALLOWED_HOST:
+        raise ValueError(f"拒绝请求非高德接口地址: {api}")
     url = f"{api}?{urllib.parse.urlencode(params)}"
     last = ""
     for attempt in range(4):
