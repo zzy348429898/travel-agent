@@ -2,7 +2,8 @@
 """校验行程 JSON 并渲染为 Markdown（唯一产物）。
 
 用法:
-    python render_itinerary.py <itinerary.json> [--check-only] [--out-dir DIR]
+    python render_itinerary.py <itinerary.json> [--check-only] [--out-dir DIR] [--check-photos]
+    python render_itinerary.py <itinerary.json> --personal-map-payload
 
 输出: stdout 打印一段 JSON
     {"ok": bool, "errors": [...], "warnings": [...], "markdown": "<路径>",
@@ -11,7 +12,8 @@
 产物: <out-dir>/<行程标题>.md
     - 每段路程带「高德导航」链接（上一站 → 下一站，按出行方式打开高德 App 路线规划）
     - 驾车/打车段的高速费逐段列出并汇总，自动计入预算
-仅依赖 Python 标准库。
+    - 景点带配图（远程图片链接，不下载到本地），高德图床的图片统一缩成 640x400
+仅依赖 Python 标准库。默认不联网；只有 --check-photos 会请求图片地址，确认能打开。
 """
 from __future__ import annotations
 
@@ -117,6 +119,42 @@ def nav_url(a, b, mode: str, policy=None) -> str:
     return url + "&coordinate=gaode&callnative=1&src=travel-agent"
 
 
+PHOTO_W, PHOTO_H = 640, 400  # 配图统一裁成 16:10，避免原图过大（原图常见 0.5–1 MB）
+
+
+def photo_url(raw) -> str | None:
+    """规范化高德 POI 图片地址。
+
+    - 统一改成 https（高德图片域名都支持 https，http 图片在很多阅读器里会被拦截）。
+    - 高德自有图床 store.is.autonavi.com 支持服务端缩放，统一裁成 640x400，约 30 KB。
+    - 其他地址（如用户评论图 aos-comment.amap.com）原样保留，只改协议。
+    """
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    url = raw.strip()
+    if url.startswith("//"):
+        url = "https:" + url
+    elif url.startswith("http://"):
+        url = "https://" + url[len("http://"):]
+    if not url.startswith("https://"):
+        return None
+    m = re.match(r"^https://store\.is\.autonavi\.com/showpic/([0-9a-zA-Z]+)", url)
+    if m:
+        return f"https://store.is.autonavi.com/showpic/{m.group(1)}?operate=merge&w={PHOTO_W}&h={PHOTO_H}&position=5"
+    return url
+
+
+def check_photo(url: str, timeout: float = 8.0) -> bool:
+    """请求图片地址，确认返回的是图片（仅 --check-photos 时调用）。"""
+    import urllib.request
+    try:
+        req = urllib.request.Request(url, headers={"Range": "bytes=0-1023", "User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status in (200, 206) and str(r.headers.get("Content-Type", "")).startswith("image/")
+    except Exception:
+        return False
+
+
 def safe_filename(s: str) -> str:
     s = re.sub(r'[\\/:*?"<>|\s]+', "-", s.strip())
     return s.strip("-") or "itinerary"
@@ -191,8 +229,8 @@ def trip_endpoints(data):
 def build_personal_map(data):
     """生成 maps_schema_personal_map 的入参。
 
-    每天一条线: Day1 以出发地开头，之后各天以酒店开头，最后一天以返程目的地结尾；
-    中间按时间顺序放有坐标的景点/餐厅/酒店，同一天内同一点只保留第一次。
+    每天一条线: Day1 以出发地开头，之后各天以「前一晚住过的酒店」开头（当天没有 hotel 条目时退回 base），
+    最后一天以返程目的地结尾；中间按时间顺序放有坐标的景点/餐厅/酒店，同一天内同一点只保留第一次。
     返回 (payload, skipped)，skipped 是因缺 poi_id 被跳过的点名。
     """
     origin, ret = trip_endpoints(data)
@@ -203,13 +241,21 @@ def build_personal_map(data):
     def point(p):
         return {"name": str(p.get("name", "")), "lon": float(p["lon"]), "lat": float(p["lat"]), "poiId": str(p.get("poi_id", ""))}
 
+    prev_hotel = None
     for di, day in enumerate(days):
         pts = []
         if di == 0 and origin:
             pts.append(origin)
-        elif di > 0 and has_coord(base):
-            pts.append(base)
-        pts += [it for it in day.get("items") or [] if it.get("type") in ("poi", "meal", "hotel") and has_coord(it)]
+        elif di > 0:
+            # 每天从「前一晚住的酒店」出发；整天只住一家的行程就等于 base
+            start = prev_hotel if has_coord(prev_hotel) else base
+            if has_coord(start):
+                pts.append(start)
+        items = day.get("items") or []
+        pts += [it for it in items if it.get("type") in ("poi", "meal", "hotel") and has_coord(it)]
+        day_hotels = [it for it in items if it.get("type") == "hotel" and has_coord(it)]
+        if day_hotels:
+            prev_hotel = day_hotels[-1]
         if di == len(days) - 1 and ret:
             pts.append(ret)
         def key_of(p):
@@ -232,6 +278,36 @@ def build_personal_map(data):
         title = f"Day{di + 1}" + (f" · {day['theme']}" if day.get("theme") else "")
         line_list.append({"title": title, "pointInfoList": out})
     return {"orgName": str(data.get("title", "")), "lineList": line_list}, skipped
+
+
+FARE_MODES = ("taxi", "transit")  # 这两种路段要有 fare_yuan
+PLACEHOLDER_RE = re.compile(r"待定|待选|待查|待确认|未知|不详|暂无|以.{0,8}为准|自行查询")
+FREE_RE = re.compile(r"免费|免票|免门票|不收费|0\s*元|¥\s*0(?!\d)")
+
+
+def price_problem(value) -> str | None:
+    """价格字段是否算"查到了"：数字、带数字的文本、或明确写免费才算。返回问题描述或 None。"""
+    if is_num(value):
+        return None
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return "缺价格"
+    text = str(value)
+    if FREE_RE.search(text):
+        return None
+    if re.search(r"\d", text) and not PLACEHOLDER_RE.fullmatch(text.strip()):
+        return None
+    if "已查" in text:  # 例如 "未公开（已查：同程、高德、官网）"：已尽力查过，降级为提示
+        return CHECKED_NOTE
+    return f"价格是占位文字「{text}」"
+
+
+CHECKED_NOTE = "未查到公开价（已注明查询范围）"
+
+
+def price_warning(where: str, problem: str, hint: str) -> str:
+    if problem == CHECKED_NOTE:
+        return f"提示 · {where}: {problem}"
+    return f"缺价格 · {where}: {problem}，{hint}"
 
 
 def headcount(data) -> int:
@@ -266,12 +342,26 @@ def validate(data: dict, base_dir: Path):
         return errors, warnings
 
     for ti, t in enumerate(data.get("transport") or []):
+        tag = f"transport[{ti}] {t.get('label', '')}"
         if t.get("mode") in TOLL_MODES:
-            tag = f"transport[{ti}] {t.get('label', '')}"
             if not (has_coord(t.get("from")) and has_coord(t.get("to"))):
                 errors.append(f"{tag}: 自驾大交通需要 `from`/`to`（含 name、lon、lat）")
             if not is_num(t.get("toll_yuan")):
-                warnings.append(f"{tag}: 自驾段未查询过路费，运行 drive_cost.py 后填 `toll_yuan`")
+                warnings.append(f"{tag}: 自驾段未查询过路费，运行 route_cost.py 后填 `toll_yuan`")
+        else:
+            p = price_problem(t.get("price"))
+            if p:
+                warnings.append(price_warning(tag, p, "按 references/pricing.md「大交通」查询顺序补上 `price`"))
+
+    if base:
+        p = price_problem(base.get("price"))
+        if p:
+            warnings.append(price_warning(f"住宿「{base.get('name', '')}」", p, "按 references/pricing.md「酒店」查询顺序补上 `price`"))
+
+    for bi, b in enumerate((data.get("budget") or {}).get("items") or []):
+        if not is_num(b.get("amount")):
+            p = CHECKED_NOTE if "已查" in str(b.get("note", "")) else "金额为空"
+            warnings.append(price_warning(f"预算「{b.get('item', bi)}」", p, "查到对应价格后填数字 `amount`；确实查不到时在 note 里写明「已查：…」"))
 
     for di, day in enumerate(data["days"]):
         tag = f"Day{di + 1}"
@@ -312,7 +402,10 @@ def validate(data: dict, base_dir: Path):
                 if not (a and b):
                     warnings.append(f"{lw}: 找不到前后坐标点，无法生成导航链接（检查 base 或前后条目坐标）")
                 if needs_toll(it) and not is_num(it.get("toll_yuan")):
-                    warnings.append(f"{lw}: {MODE_LABEL[it['mode']][1]}段未查询过路费，运行 drive_cost.py 后填 `toll_yuan`")
+                    warnings.append(f"{lw}: {MODE_LABEL[it['mode']][1]}段未查询过路费，运行 route_cost.py 后填 `toll_yuan`")
+                if it.get("mode") in FARE_MODES and not is_num(it.get("fare_yuan")):
+                    how = "route_cost.py 驾车模式的 taxi_cost_yuan" if it["mode"] == "taxi" else "route_cost.py --mode transit 的 fare_yuan"
+                    warnings.append(f"缺价格 · {lw}: {MODE_LABEL[it['mode']][1]}段缺费用，用 {how} 填 `fare_yuan`")
                 pending_leg = it
                 continue
 
@@ -332,6 +425,16 @@ def validate(data: dict, base_dir: Path):
                     warnings.append(f"{where}: 缺 `poi_id`，生成高德行程卡时会被跳过")
             if t == "poi":
                 poi_count += 1
+                if "photo" not in it:
+                    warnings.append(f"{where}: 缺配图 `photo`：用 maps_search_detail 的 photo 字段补上；高德确实没有图时写 \"photo\": \"\" 表示已查过")
+                elif it["photo"] and not photo_url(it["photo"]):
+                    warnings.append(f"{where}: `photo` 不是 http(s) 图片地址，渲染时会跳过")
+            if t in ("poi", "meal"):
+                p = price_problem(it.get("cost"))
+                if p:
+                    kind = "门票" if t == "poi" else "人均"
+                    sec = "景点门票" if t == "poi" else "餐饮"
+                    warnings.append(price_warning(where, f"{kind}{p}" if p != CHECKED_NOTE else p, f"按 references/pricing.md「{sec}」查询顺序补上 `cost`"))
 
             ranges = open_ranges(str(it.get("open_time") or ""))
             if s and e and TIME_RE.match(s) and TIME_RE.match(e) and ranges:
@@ -403,6 +506,11 @@ def leg_line(leg, a, b) -> str:
             line += f" · 🛣 高速费 ¥{leg['toll_yuan']:g}" + (f"（{roads}）" if roads else "")
         elif leg.get("mode") == "driving":
             line += " · 无高速费"
+    if is_num(leg.get("fare_yuan")):
+        if leg.get("mode") == "taxi":
+            line += f" · 💴 打车约 ¥{leg['fare_yuan']:g}"
+        elif leg.get("mode") == "transit":
+            line += f" · 💴 票价 ¥{leg['fare_yuan']:g}/人"
     if leg.get("note"):
         line += f"，{md_text(leg['note'])}"
     if a and b:
@@ -410,7 +518,7 @@ def leg_line(leg, a, b) -> str:
     return line
 
 
-def render_md(data: dict, base_dir: Path):
+def render_md(data: dict, base_dir: Path, bad_photos=frozenset()):
     L = []
     pace = data.get("pace", "normal")
     base = data.get("base")
@@ -429,7 +537,7 @@ def render_md(data: dict, base_dir: Path):
 
     uri = (data.get("amap") or {}).get("personal_map_uri")
     if uri:
-        # amapuri:// 不是 http(s) 链接，WorkBuddy 等阅读器会拦截点击，所以不做成 Markdown 链接。
+        # amapuri:// 不是 http(s) 链接，多数 Markdown 阅读器和聊天客户端会拦截点击，所以不做成 Markdown 链接。
         # 也不放代码块：复制时会把 ``` 和 text 一起带走。单独成段的纯文本，选中复制最干净。
         L.append("### 📲 整条行程导入手机高德")
         L.append("")
@@ -506,13 +614,18 @@ def render_md(data: dict, base_dir: Path):
             facts = [x for x in (
                 f"★{it['rating']}" if it.get("rating") else "",
                 md_text(it.get("open_time", "")),
-                f"人均/门票 {md_text(it['cost'])}" if it.get("cost") else "",
+                (f"{'门票' if t == 'poi' else '人均' if t == 'meal' else '房价'} {md_text(it['cost'])}") if it.get("cost") not in (None, "") else "",
                 " ".join(md_text(x) for x in it.get("tags") or []),
             ) if x]
             line = f"- **{tm}** {TYPE_LABEL.get(t, '')}｜{name}"
             if facts:
                 line += f"（{' · '.join(facts)}）"
             L.append(line)
+            pic = photo_url(it.get("photo")) if t == "poi" else None
+            if pic and pic not in bad_photos:
+                L.append("")
+                L.append(f"  ![{link_label(it.get('name'))}]({pic})")
+                L.append("")
             if it.get("desc"):
                 L.append(f"  {md_text(it['desc'])}")
             if it.get("alt"):
@@ -551,6 +664,24 @@ def render_md(data: dict, base_dir: Path):
             b_items.append({"item": "高速费", "amount": round(toll_total / n, 1), "note": f"整车 ¥{toll_total:g}，按 {n} 人分摊", "source": "高德驾车路线"})
         else:
             b_items.append({"item": "高速费", "amount": toll_total, "note": "整车", "source": "高德驾车路线"})
+
+    # 市内打车（整车计价）与公共交通（每人票价）：从各段 fare_yuan 自动汇总
+    legs = [it for d in days for it in d.get("items") or [] if it.get("type") == "leg"]
+    taxi = [lg["fare_yuan"] for lg in legs if lg.get("mode") == "taxi" and is_num(lg.get("fare_yuan"))]
+    transit = [lg["fare_yuan"] for lg in legs if lg.get("mode") == "transit" and is_num(lg.get("fare_yuan"))]
+    n = headcount(data) or 1
+    if taxi:
+        t_sum = sum(taxi)
+        if budget.get("per_person") and n > 1:
+            b_items.append({"item": "市内打车", "amount": round(t_sum / n, 1), "note": f"{len(taxi)} 段，整车 ¥{t_sum:g}，按 {n} 人分摊（一车坐得下时）", "source": "高德打车估价"})
+        else:
+            b_items.append({"item": "市内打车", "amount": t_sum, "note": f"{len(taxi)} 段，整车", "source": "高德打车估价"})
+    if transit:
+        p_sum = sum(transit)
+        if budget.get("per_person"):
+            b_items.append({"item": "公共交通", "amount": p_sum, "note": f"{len(transit)} 段", "source": "高德公交票价"})
+        else:
+            b_items.append({"item": "公共交通", "amount": p_sum * n, "note": f"{len(transit)} 段 × {n} 人", "source": "高德公交票价"})
     if b_items:
         cur = budget.get("currency", "CNY")
         L.append("## 预算" + ("（人均）" if budget.get("per_person") else ""))
@@ -564,10 +695,10 @@ def render_md(data: dict, base_dir: Path):
                 amt_s = f"{amt:,.0f} {cur}" if float(amt).is_integer() else f"{amt:,.1f} {cur}"
             else:
                 pending = True
-                amt_s = "待定"
+                amt_s = "未查到公开价" if "已查" in str(b.get("note", "")) else "缺价格"
             note = "；".join(md_text(x) for x in (b.get("note"), b.get("source")) if x)
             L.append(f"| {md_text(b.get('item', ''))} | {amt_s} | {note} |")
-        L.append(f"| **合计** | **{total:,.0f} {cur}** | {'不含待定项' if pending else ''} |")
+        L.append(f"| **合计** | **{total:,.0f} {cur}** | {'不含未查到价格的项' if pending else ''} |")
         L.append("")
 
     for key, title in (("packing", "行李清单"), ("tips", "实用提示"), ("assumptions", "规划假设")):
@@ -603,6 +734,8 @@ def main() -> int:
     ap.add_argument("--out-dir", help="输出目录，默认与输入文件同目录")
     ap.add_argument("--personal-map-payload", action="store_true",
                     help="只输出 maps_schema_personal_map 的入参 JSON（含出发地、返程目的地），不渲染")
+    ap.add_argument("--check-photos", action="store_true",
+                    help="联网检查每张景点配图能否打开，打不开的从 Markdown 中省略（默认不联网）")
     args = ap.parse_args()
 
     src = Path(args.input)
@@ -620,13 +753,21 @@ def main() -> int:
         return 0 if not skipped else 1
 
     errors, warnings = validate(data, src.parent)
+    bad_photos = set()
+    if args.check_photos:
+        for di, day in enumerate(data.get("days") or []):
+            for it in day.get("items") or []:
+                pic = photo_url(it.get("photo")) if it.get("type") == "poi" else None
+                if pic and pic not in bad_photos and not check_photo(pic):
+                    bad_photos.add(pic)
+                    warnings.append(f"Day{di + 1} · {it.get('name')}: 配图打不开，已从 Markdown 中省略：{pic}")
     result["errors"], result["warnings"] = errors, warnings
     if errors or args.check_only:
         result["ok"] = not errors
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 1 if errors else 0
 
-    md, tolls = render_md(data, src.parent)
+    md, tolls = render_md(data, src.parent, bad_photos)
     out_dir = Path(args.out_dir) if args.out_dir else src.parent
     out_dir.mkdir(parents=True, exist_ok=True)
     md_path = out_dir / f"{safe_filename(data['title'])}.md"

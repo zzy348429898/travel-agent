@@ -15,7 +15,7 @@
     "lon": 120.160796,
     "lat": 30.263346,
     "address": "凤起路503号(凤起路地铁站E口步行150米)",
-    "price": "待选（同程查询）",
+    "price": "¥429/晚起（同程参考价，非所选日期报价）",
     "note": "湖滨片区，步行到断桥约 20 分钟"
   },
   "transport": [
@@ -98,7 +98,7 @@
     },
     {
       "level": "info",
-      "text": "浙江省博物馆孤山馆区周一闭馆，中国茶叶博物馆龙井馆区周二闭馆，本行程的周四、周五都能进。"
+      "text": "浙江省博物馆孤山馆区周一闭馆，中国茶叶博物馆龙井馆区周二闭馆，本行程的周四、周五都能进。灵隐飞来峰景区 2025 年 12 月起免费但需提前 1 天实名预约，记得先约。"
     },
     {
       "level": "info",
@@ -137,7 +137,9 @@
             "户外",
             "免费"
           ],
-          "desc": "早上人少，适合拍白堤与保俶塔。从断桥上白堤一路往西走到孤山，就是下一站。"
+          "desc": "早上人少，适合拍白堤与保俶塔。从断桥上白堤一路往西走到孤山，就是下一站。",
+          "photo": "http://store.is.autonavi.com/showpic/478ddbbf592df9e88466a3e10c5d6b70",
+          "cost": "免费（开放式景点）"
         },
         {
           "type": "leg",
@@ -163,7 +165,9 @@
             "免费",
             "需预约"
           ],
-          "desc": "室内馆，下雨天的主力站。需提前在官方渠道预约。"
+          "desc": "室内馆，下雨天的主力站。需提前在官方渠道预约。",
+          "photo": "http://store.is.autonavi.com/showpic/9cb883411f7c9ff49fb41d3d695839ce",
+          "cost": "免费（需预约，同程）"
         },
         {
           "type": "leg",
@@ -206,10 +210,9 @@
           "open_time": "08:00-17:30",
           "opentime2": "11-01至03-15 周一至周日 08:00-17:30 最晚进入17:00",
           "address": "南山路15号",
-          "tags": [
-            "门票制"
-          ],
-          "desc": "冬季 17:00 停止入场。登塔看西湖全景，塔内有电梯和室内展厅，下雨也能看。"
+          "desc": "冬季 17:00 停止入场。登塔看西湖全景，塔内有电梯和室内展厅，下雨也能看。",
+          "photo": "http://store.is.autonavi.com/showpic/58fbc3bf5460862ef2056ae1aa053754",
+          "cost": "¥40/人（成人票）"
         },
         {
           "type": "leg",
@@ -233,7 +236,9 @@
             "街区",
             "免费"
           ],
-          "desc": "河坊街和南宋御街一带，傍晚亮灯后最有气氛，适合逛老字号买伴手礼。"
+          "desc": "河坊街和南宋御街一带，傍晚亮灯后最有气氛，适合逛老字号买伴手礼。",
+          "photo": "http://store.is.autonavi.com/showpic/e7a956f2beba64afa31364a6858dac82",
+          "cost": "免费（开放式街区）"
         },
         {
           "type": "leg",
@@ -301,9 +306,12 @@
           "open_time": "07:30-18:00",
           "address": "法云弄1号",
           "tags": [
-            "门票制"
+            "免费",
+            "需预约"
           ],
-          "desc": "需先进飞来峰景区，再进灵隐寺，两处门票分开收，以现场为准。飞来峰石窟造像在进寺路上，别错过。"
+          "desc": "2025 年 12 月 1 日起飞来峰景区（含灵隐寺、永福寺、韬光寺）免费入园，需至少提前 1 天在支付宝或微信「杭州灵隐飞来峰」小程序实名预约，上午场 7:30–12:00。飞来峰石窟造像在进寺路上，别错过。",
+          "photo": "http://store.is.autonavi.com/showpic/4aa0a6a1b6ee72c9833441f363cbb43a",
+          "cost": "免费（需提前 1 天实名预约）"
         },
         {
           "type": "leg",
@@ -348,7 +356,9 @@
             "半室内",
             "茶园"
           ],
-          "desc": "建在翁家山茶园里，看完展馆可以在茶园步道走一圈，喝杯龙井。"
+          "desc": "建在翁家山茶园里，看完展馆可以在茶园步道走一圈，喝杯龙井。",
+          "photo": "http://store.is.autonavi.com/showpic/9eae1941fded2b5843b67d28bfa4bfea",
+          "cost": "免费"
         },
         {
           "type": "note",
@@ -370,20 +380,21 @@
       },
       {
         "item": "景区门票",
-        "amount": null,
-        "note": "雷峰塔、飞来峰、灵隐寺",
-        "source": "以景区现场/同程为准"
+        "amount": 40,
+        "note": "雷峰塔 ¥40；断桥、清河坊、浙博、灵隐飞来峰、茶博免费",
+        "source": "同程、灵隐寺官网公告、网络攻略"
       },
       {
         "item": "住宿 2 晚",
-        "amount": null,
-        "note": "以同程实时价格为准"
+        "amount": 429,
+        "note": "¥429/晚 × 2 晚，2 人一间按人均分摊；同程参考价，非所选日期报价",
+        "source": "同程"
       },
       {
         "item": "停车费",
         "amount": null,
-        "note": "景区停车场按时计费",
-        "source": "以现场为准"
+        "note": "未公开（已查：高德停车场详情、网络搜索），景区停车场按时计费，以现场为准",
+        "source": ""
       }
     ]
   },
@@ -403,7 +414,7 @@
     "住湖滨片区，景点之间开车，西湖边短途步行"
   ],
   "amap": {
-    "personal_map_uri": "amapuri://workInAmap/createWithToken?polymericId=mcp_b70ad74c96bb4c6682d2f40ca047db3b&from=MCP"
+    "personal_map_uri": "amapuri://workInAmap/createWithToken?polymericId=mcp_EXAMPLE_PLACEHOLDER&from=MCP"
   },
   "sources": {
     "fetched_at": "2026-12-08",
@@ -414,8 +425,8 @@
       "maps_distance",
       "maps_weather",
       "maps_schema_personal_map",
-      "drive_cost.py（高德驾车路线 v5 · 过路费）"
+      "route_cost.py（高德驾车路线 v5 · 过路费）"
     ],
-    "notes": "示例数据，用于演示结构与渲染效果。"
+    "notes": "示例数据，用于演示结构与渲染效果；行程卡链接是占位符。价格来源：同程（浙博、灵隐飞来峰 ¥0、亚朵 ¥429 参考价）、灵隐寺官网公告 https://jp.lingyinsi.org/detail_15103.html （飞来峰景区免费预约制）、https://chinaexplorertour.com/2025/blog/hangzhou-leifeng-pagoda-visitor-guide-tips-tickets-transport/ （雷峰塔 ¥40）、https://hellochinatrip.com/attractions/china-tea-museum/ （茶博免费）。"
   }
 }

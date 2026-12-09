@@ -38,3 +38,6 @@ outputs/
 
 # Kiro 本地配置
 .kiro/
+
+# 第三方技能：同程官方 chengxin（从 ClawHub 安装，不随本仓库发布）
+.workbuddy/skills/chengxin/

@@ -13,14 +13,14 @@
 | `start_date` | `YYYY-MM-DD` | 是 | 第一天日期 |
 | `pace` | `relaxed` / `normal` / `packed` | 否 | 默认 `normal`，决定校验阈值 |
 | `travelers` | object | 否 | `{adults, children, elderly, notes}`；人数也用于分摊高速费 |
-| `base` | object | 强烈建议 | 住宿基点 `{name, poi_id, lon, lat, address, note, price}`。**必须有坐标**：每天首段、末段的导航链接以它为起终点 |
+| `base` | object | 强烈建议 | 住宿基点 `{name, poi_id, lon, lat, address, note, price}`，`price` 必填（每晚价格，标明是否参考价，见 `pricing.md`）。**必须有坐标**：每天首段、末段的导航链接以它为起终点 |
 | `origin` | object | 有出发地时必需 | 出发地 `{name, lon, lat, poi_id}`，行程卡 Day1 的第一站。不写时取去程 transport 的 `from` |
 | `return_to` | object | 否 | 返程终点，同上结构，行程卡最后一天的最后一站。不写时取返程 transport 的 `to` |
 | `transport` | array | 否 | 大交通，见下 |
 | `weather` | array | 否 | `[{date, day, night, temp}]`，只填 `maps_weather` 返回的日期 |
 | `alerts` | array | 否 | `[{level: "info" / "warn", text}]` |
 | `days` | array | 是 | 逐日安排，见下 |
-| `budget` | object | 否 | `{currency, per_person, items: [{item, amount, note, source}]}`，`amount` 为数字或 `null`(待定)。**不要手动加高速费条目**，脚本会根据各段 `toll_yuan` 自动追加 |
+| `budget` | object | 否 | `{currency, per_person, items: [{item, amount, note, source}]}`，`amount` 填数字；只有按 `pricing.md` 查遍仍无公开价、且 `note` 写明"已查：…"时才可为 `null`。**不要手动加高速费条目**，脚本会根据各段 `toll_yuan` 自动追加 |
 | `packing` / `assumptions` / `tips` | string[] | 否 | 行李清单 / 规划假设 / 实用提示 |
 | `amap` | object | 否 | `{personal_map_uri}`，来自 `maps_schema_personal_map` |
 | `chengxin_md` | string[] | 否 | 同程结果 Markdown 文件名（相对 `itinerary.json` 所在目录），原样附在行程末尾 |
@@ -33,10 +33,10 @@
 | `direction` | 是 | "去程" / "返程" / "中转" |
 | `label` | 是 | 如"G7311 上海虹桥→杭州东"或"上海 → 杭州 自驾" |
 | `depart`, `arrive` | 否 | `YYYY-MM-DD HH:MM` |
-| `price`, `source` | 否 | 票价只取同程返回 |
+| `price`, `source` | 火车/飞机/汽车必填 | 票价按 `pricing.md`「大交通」查；`source` 写来源（同程、高德或网页） |
 | `mode` | 自驾必需 | `driving`。火车、飞机不填 |
 | `from`, `to` | 自驾必需 | `{name, lon, lat, poi_id}`，用于导航链接、高速费表和行程卡起终点。`poi_id` 缺失时行程卡会漏掉出发地/终点，校验会告警 |
-| `distance_m`, `duration_s`, `toll_yuan`, `toll_distance_m`, `toll_roads` | 自驾必需 | 来自 `drive_cost.py` |
+| `distance_m`, `duration_s`, `toll_yuan`, `toll_distance_m`, `toll_roads` | 自驾必需 | 来自 `route_cost.py` |
 | `policy` | 否 | 导航偏好，见下方 leg |
 
 ## days[]
@@ -59,7 +59,9 @@
 | `name` | 是 | 高德 POI 名称，也是导航链接里显示的站名 |
 | `lon`, `lat` | poi、meal 必需，hotel 建议 | 数字，来自 `maps_search_detail.location` |
 | `poi_id` | 推荐 | 高德 POI ID，生成行程卡时必需 |
-| `rating`, `cost`, `open_time`, `opentime2`, `address` | 否 | 取自 `maps_search_detail` |
+| `cost` | poi、meal 必填 | 景点写门票（如 `"¥40/人（成人票）"`、`"免费（需预约）"`），餐饮写人均（如 `"¥74"`）；按 `pricing.md` 查，不写"待定" |
+| `rating`, `open_time`, `opentime2`, `address` | 否 | 取自 `maps_search_detail` |
+| `photo` | poi 必需 | 景点配图，原样填 `maps_search_detail` 的 `photo` 字段（http 也可以，渲染时自动转 https 并缩成 640×400）；高德没有图时填 `""` 表示已查过。只给景点渲染配图，餐饮和住宿不渲染 |
 | `desc`, `tags`, `alt`, `booking_url` | 否 | 玩法说明 / 标签 / 备选 / 同程预订链接 |
 
 **`leg`（两站之间的移动）**
@@ -69,8 +71,9 @@
 | `mode` | 是 | `walking` / `bicycling` / `transit` / `driving` / `taxi` |
 | `duration_s` | 是 | 秒 |
 | `distance_m` | 否 | 米 |
-| `toll_yuan` | `driving` 必需；`taxi` ≥ 20 km 必需 | 过路费（元），来自 `drive_cost.py`，没有高速填 `0` |
-| `toll_distance_m`, `toll_roads` | 否 | 收费里程、收费道路名，来自 `drive_cost.py` |
+| `toll_yuan` | `driving` 必需；`taxi` ≥ 20 km 必需 | 过路费（元），来自 `route_cost.py`，没有高速填 `0` |
+| `fare_yuan` | `taxi`、`transit` 必需 | 打车填整车价（`route_cost.py` 的 `taxi_cost_yuan`），公交/地铁填每人票价（`route_cost.py --mode transit` 的 `fare_yuan`）；脚本自动汇总进预算 |
+| `toll_distance_m`, `toll_roads` | 否 | 收费里程、收费道路名，来自 `route_cost.py` |
 | `policy` | 否 | 导航偏好，写进高德导航链接。驾车：0 推荐 / 1 避免拥堵 / 2 避免收费 / 3 不走高速；公交：0 最佳 / 1 换乘少 / 2 步行少 / 3 不坐地铁 |
 | `note` | 否 | 如"地铁 1 号线 龙翔桥 → 凤起路" |
 

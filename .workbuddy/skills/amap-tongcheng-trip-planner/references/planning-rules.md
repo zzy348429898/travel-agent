@@ -41,7 +41,7 @@
 | --- | --- | --- |
 | < 1.2 km | 步行 | `maps_distance type=3` |
 | 1.2 – 3 km | 步行或骑行，雨天打车 | `maps_distance type=3` / `maps_direction_bicycling` |
-| > 3 km | 地铁/公交或打车，自驾用户用驾车 | `maps_direction_transit_integrated` / `drive_cost.py` |
+| > 3 km | 地铁/公交或打车，自驾用户用驾车 | `maps_direction_transit_integrated` / `route_cost.py` |
 
 每段在耗时之外再留 10–15 分钟缓冲（找入口、排队安检、等车；自驾再加找车位 10 分钟）。
 
@@ -50,11 +50,11 @@
 ## 自驾与高速费
 
 - 用户自驾时，市内段 `mode` 用 `driving`，西湖边、古镇内这类 1.2 km 以内的段仍用 `walking`（停一次车走几站），不要每站都开车。
-- 所有 `driving` 段、20 km 以上的 `taxi` 段、自驾往返大交通都用 `drive_cost.py` 查，写入 `toll_yuan`（没有高速填 0）、`toll_distance_m`、`toll_roads`。
+- 所有 `driving` 段、20 km 以上的 `taxi` 段、自驾往返大交通都用 `route_cost.py` 查，写入 `toll_yuan`（没有高速填 0）、`toll_distance_m`、`toll_roads`。
 - 单日驾车超过 4 小时，或单段超过 2.5 小时，在 `alerts` 提醒中途进服务区休息。
-- `drive_cost.py` 的 `alternatives` 里有更便宜的方案（例如 0 元不走高速）且多花时间不超过 1 小时，写进 `tips` 让用户自己选；超过 1 小时只简单提一句。
+- `route_cost.py` 的 `alternatives` 里有更便宜的方案（例如 0 元不走高速）且多花时间不超过 1 小时，写进 `tips` 让用户自己选；超过 1 小时只简单提一句。
 - 法定节假日（春节、清明、劳动节、国庆）7 座及以下小客车高速免费，行程落在这些日期时在 `alerts` 说明"节假日免费通行，高速费表仅供平日参考"。
-- 景区停车：热门景区（西湖、灵隐、外滩等）在 `desc` 或 `alerts` 提示停车紧张，建议停外围停车场。停车费没有数据来源，预算里写"待定"。
+- 景区停车：热门景区（西湖、灵隐、外滩等）在 `desc` 或 `alerts` 提示停车紧张，建议停外围停车场。停车费按 `pricing.md`「停车费」一节查。
 
 ## 营业与闭馆
 
@@ -79,4 +79,4 @@
 
 - 交通、酒店价格只取同程返回；门票取高德 `cost` 或同程景区结果；餐饮取高德 `cost`（人均）。
 - 高速费不要手动写进 `budget.items`，渲染脚本会从各段 `toll_yuan` 汇总后自动追加（人均预算时按人数分摊）。
-- 缺价格的条目在预算表里写"待定"，合计处注明"不含待定项"。
+- 每一项都按 `pricing.md` 查出价格；查遍仍无公开价的，`note` 写"未公开（已查：…）"，合计处会注明"不含未查到价格的项"。
