@@ -1,7 +1,12 @@
 ---
 name: amap-tongcheng-trip-planner
-description: '中国国内旅行规划：基于高德地图 MCP（可选接入同程程心查实时票价酒店），产出逐日 Markdown 行程，每段路程带高德导航链接，自驾段统计官方高速费，可导入手机高德行程卡。用户要做旅游计划、几日游、自驾游、排路线、改行程、查票价酒店、问开车多久过路费多少时使用。China trip planner on Amap (Gaode) MCP, optional Tongcheng prices: day-by-day itinerary, per-leg Amap navigation links, highway tolls, Amap trip-card import.'
 version: 1.0.1
+slug: amap-tongcheng-trip-planner
+displayName: 旅行规划师 · 高德+同程
+summary: 国内旅行逐日行程规划：高德核实景点与路线，每段带导航链接，统计高速费、门票、酒店等费用，可选同程查实时票价。
+license: MIT-0
+homepage: https://github.com/zzy348429898/travel-agent
+tags: [旅行, 行程规划, 自驾, 高德地图, 同程]
 metadata:
   openclaw:
     emoji: "🧭"
@@ -14,6 +19,7 @@ metadata:
       - name: AMAP_WEB_KEY
         required: false
         description: 高德开放平台「Web 服务」Key，仅 scripts/route_cost.py 用来查询高速费、打车费和公交/高铁票价；只发送给 restapi.amap.com。
+description: '中国国内旅行规划：基于高德地图 MCP（可选接入同程程心查实时票价酒店），产出逐日 Markdown 行程，每段路程带高德导航链接，自驾段统计官方高速费，可导入手机高德行程卡。用户要做旅游计划、几日游、自驾游、排路线、改行程、查票价酒店、问开车多久过路费多少时使用。China trip planner on Amap (Gaode) MCP, optional Tongcheng prices: day-by-day itinerary, per-leg Amap navigation links, highway tolls, Amap trip-card import.'
 ---
 
 # 旅行规划师 · 高德 + 同程
