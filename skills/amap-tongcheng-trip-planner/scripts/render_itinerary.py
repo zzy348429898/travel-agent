@@ -179,14 +179,43 @@ def closed_weekdays(text: str):
     return days
 
 
-def leg_endpoints(items, idx, base):
-    """leg 的起终点: 前后最近的有坐标条目，缺失时用住宿基点。"""
+def day_bases(data):
+    """每天的 (起点住宿, 终点住宿)。
+
+    当晚住宿 = days[i].base，没写就用顶层 base；当天起点 = 前一晚的住宿（Day1 用当晚住宿）。
+    整趟只住一家时两者都等于顶层 base；多城市行程每天写自己的 base。
+    """
+    top = data.get("base")
+    nights = [(d.get("base") or top) for d in data.get("days") or []]
+    return [((nights[i - 1] if i > 0 else nights[0]), nights[i]) for i in range(len(nights))]
+
+
+def per_day_lodging(data) -> bool:
+    return any(d.get("base") for d in data.get("days") or [])
+
+
+def lodging_nights(data):
+    """住宿清单 [(第几天下标, base)]。按天模式下最后一天没写 base 视为返程日，不算一晚。"""
+    days = data.get("days") or []
+    top = data.get("base")
+    out = []
+    for i, d in enumerate(days):
+        b = d.get("base") or (top if i < len(days) - 1 else None)
+        if b:
+            out.append((i, b))
+    return out
+
+
+def leg_endpoints(items, idx, start_base, end_base=None):
+    """leg 的起终点: 前后最近的有坐标条目；前面没有用当天起点住宿，后面没有用当晚住宿。"""
+    if end_base is None:
+        end_base = start_base
     prev = next((items[j] for j in range(idx - 1, -1, -1) if items[j].get("type") != "leg" and has_coord(items[j])), None)
     nxt = next((items[j] for j in range(idx + 1, len(items)) if items[j].get("type") != "leg" and has_coord(items[j])), None)
-    if prev is None and has_coord(base):
-        prev = base
-    if nxt is None and has_coord(base):
-        nxt = base
+    if prev is None and has_coord(start_base):
+        prev = start_base
+    if nxt is None and has_coord(end_base):
+        nxt = end_base
     return prev, nxt
 
 
@@ -202,12 +231,12 @@ def toll_rows(data):
     for t in data.get("transport") or []:
         if t.get("mode") in TOLL_MODES:
             rows.append((t.get("direction", "大交通"), t.get("from"), t.get("to"), t, True))
-    base = data.get("base")
+    bases = day_bases(data)
     for di, day in enumerate(data.get("days") or []):
         items = day.get("items") or []
         for ii, it in enumerate(items):
             if it.get("type") == "leg" and it.get("mode") in TOLL_MODES:
-                a, b = leg_endpoints(items, ii, base)
+                a, b = leg_endpoints(items, ii, *bases[di])
                 rows.append((f"Day {di + 1}", a, b, it, needs_toll(it)))
     return rows
 
@@ -229,12 +258,12 @@ def trip_endpoints(data):
 def build_personal_map(data):
     """生成 maps_schema_personal_map 的入参。
 
-    每天一条线: Day1 以出发地开头，之后各天以「前一晚住过的酒店」开头（当天没有 hotel 条目时退回 base），
+    每天一条线: Day1 以出发地开头，之后各天以「前一晚住过的酒店」开头（前一天没有 hotel 条目时用前一晚的 base），
     最后一天以返程目的地结尾；中间按时间顺序放有坐标的景点/餐厅/酒店，同一天内同一点只保留第一次。
     返回 (payload, skipped)，skipped 是因缺 poi_id 被跳过的点名。
     """
     origin, ret = trip_endpoints(data)
-    base = data.get("base")
+    bases = day_bases(data)
     days = data.get("days") or []
     line_list, skipped = [], []
 
@@ -247,15 +276,19 @@ def build_personal_map(data):
         if di == 0 and origin:
             pts.append(origin)
         elif di > 0:
-            # 每天从「前一晚住的酒店」出发；整天只住一家的行程就等于 base
-            start = prev_hotel if has_coord(prev_hotel) else base
+            # 每天从「前一晚住的酒店」出发：优先前一天的 hotel 条目，否则用前一晚的 base
+            start = prev_hotel if has_coord(prev_hotel) else bases[di][0]
             if has_coord(start):
                 pts.append(start)
         items = day.get("items") or []
         pts += [it for it in items if it.get("type") in ("poi", "meal", "hotel") and has_coord(it)]
         day_hotels = [it for it in items if it.get("type") == "hotel" and has_coord(it)]
-        if day_hotels:
-            prev_hotel = day_hotels[-1]
+        # 当天写了 base 时以它为准（多城市行程）；否则沿用当天最后一个 hotel 条目
+        prev_hotel = day.get("base") if has_coord(day.get("base")) else (day_hotels[-1] if day_hotels else None)
+        night = day.get("base") if has_coord(day.get("base")) else None
+        if night:
+            # 多城市行程：当天以当晚入住的酒店结束
+            pts.append(night)
         if di == len(days) - 1 and ret:
             pts.append(ret)
         def key_of(p):
@@ -273,7 +306,7 @@ def build_personal_map(data):
             out.append(point(p))
         # 当天以回酒店结束时，终点保留酒店（中间重复出现的酒店已去重）
         last = pts[-1] if pts else None
-        if last and last.get("type") == "hotel" and last.get("poi_id") and out and out[-1]["poiId"] != last["poi_id"]:
+        if last and (last.get("type") == "hotel" or last is night) and last.get("poi_id") and out and out[-1]["poiId"] != last["poi_id"]:
             out.append(point(last))
         title = f"Day{di + 1}" + (f" · {day['theme']}" if day.get("theme") else "")
         line_list.append({"title": title, "pointInfoList": out})
@@ -335,7 +368,6 @@ def validate(data: dict, base_dir: Path):
         warnings.append(f"未知节奏 `{pace}`，按 normal 校验")
         pace = "normal"
     limits = PACE_LIMITS[pace]
-    base = data.get("base")
 
     if not isinstance(data["days"], list):
         errors.append("`days` 必须是数组")
@@ -353,10 +385,26 @@ def validate(data: dict, base_dir: Path):
             if p:
                 warnings.append(price_warning(tag, p, "按 references/pricing.md「大交通」查询顺序补上 `price`"))
 
-    if base:
-        p = price_problem(base.get("price"))
+    # 住宿：顶层 base 和每天的 base 都要有价格和坐标（坐标是每天首末段导航链接的起终点）
+    checked = set()
+    for where, b in [("住宿", data.get("base"))] + [(f"Day{i + 1} 住宿", d.get("base")) for i, d in enumerate(data["days"]) if isinstance(d, dict)]:
+        if not b or id(b) in checked:
+            continue
+        checked.add(id(b))
+        if not isinstance(b, dict):
+            errors.append(f"{where}: `base` 必须是对象 {{name, lon, lat, poi_id, price, ...}}")
+            continue
+        p = price_problem(b.get("price"))
         if p:
-            warnings.append(price_warning(f"住宿「{base.get('name', '')}」", p, "按 references/pricing.md「酒店」查询顺序补上 `price`"))
+            warnings.append(price_warning(f"{where}「{b.get('name', '')}」", p, "按 references/pricing.md「酒店」查询顺序补上 `price`"))
+        if not has_coord(b):
+            warnings.append(f"{where}「{b.get('name', '')}」缺坐标：当天首末段导航链接没有起终点，用 maps_text_search + maps_search_detail 补 lon/lat")
+    if per_day_lodging(data):
+        days_all = data["days"]
+        missing = [f"Day{i + 1}" for i, d in enumerate(days_all[:-1]) if isinstance(d, dict) and not (d.get("base") or data.get("base"))]
+        if missing:
+            warnings.append(f"{'、'.join(missing)} 没有住宿：多城市行程给每晚写 `days[].base`（最后一天返程可不写）")
+    bases = day_bases(data)
 
     for bi, b in enumerate((data.get("budget") or {}).get("items") or []):
         if not is_num(b.get("amount")):
@@ -398,7 +446,7 @@ def validate(data: dict, base_dir: Path):
                     errors.append(f"{lw}: 缺少数字 `duration_s`")
                 elif it["duration_s"] / 60 > limits["max_leg"]:
                     warnings.append(f"{lw}: 单段 {fmt_dur(it['duration_s'])}，超过{PACE_LABEL[pace]}节奏上限 {limits['max_leg']} 分钟")
-                a, b = leg_endpoints(items, ii, base)
+                a, b = leg_endpoints(items, ii, *bases[di])
                 if not (a and b):
                     warnings.append(f"{lw}: 找不到前后坐标点，无法生成导航链接（检查 base 或前后条目坐标）")
                 if needs_toll(it) and not is_num(it.get("toll_yuan")):
@@ -518,11 +566,23 @@ def leg_line(leg, a, b) -> str:
     return line
 
 
+def lodging_text(b) -> str:
+    extra = "，".join(md_text(x) for x in (b.get("address"), b.get("price"), b.get("note")) if x)
+    name = md_text(b.get("name", ""))
+    if has_coord(b):
+        name = f"[{link_label(b.get('name'))}]({marker_url(b)})"
+    if b.get("booking_url"):
+        name += f" [同程预订]({b['booking_url']})"
+    return name + (f"（{extra}）" if extra else "")
+
+
 def render_md(data: dict, base_dir: Path, bad_photos=frozenset()):
     L = []
     pace = data.get("pace", "normal")
     base = data.get("base")
     days = data["days"]
+    bases = day_bases(data)
+    per_day = per_day_lodging(data)
     L.append(f"# {md_text(data['title'])}")
     meta = [f"📍 {md_text(data['city'])}", f"📅 {data['start_date']} 起 {len(days)} 天", f"🧭 {PACE_LABEL.get(pace, pace)}节奏"]
     tr = data.get("travelers") or {}
@@ -560,7 +620,7 @@ def render_md(data: dict, base_dir: Path, bad_photos=frozenset()):
         L.append(f"> {'⚠️' if a.get('level') == 'warn' else 'ℹ️'} {md_text(a.get('text', ''))}")
         L.append("")  # 每条提醒单独成段，避免相邻引用合并成一段
 
-    if data.get("transport") or base:
+    if data.get("transport") or base or per_day:
         L.append("## 交通与住宿")
         for t in data.get("transport") or []:
             line = f"- **{md_text(t.get('direction', ''))}**：{md_text(t.get('label', ''))}"
@@ -577,12 +637,22 @@ def render_md(data: dict, base_dir: Path, bad_photos=frozenset()):
             if t.get("mode") in NAV_MODE and has_coord(t.get("from")) and has_coord(t.get("to")):
                 line += f" ｜ [🧭 导航]({nav_url(t['from'], t['to'], t['mode'], t.get('policy'))})"
             L.append(line)
-        if base:
-            extra = "，".join(md_text(x) for x in (base.get("address"), base.get("price"), base.get("note")) if x)
-            name = md_text(base.get("name", ""))
-            if has_coord(base):
-                name = f"[{link_label(base.get('name'))}]({marker_url(base)})"
-            L.append(f"- **住宿**：{name}" + (f"（{extra}）" if extra else ""))
+        if per_day:
+            # 多城市行程：按晚列出，连续几晚住同一家合并成一行
+            groups = []
+            for i, b in lodging_nights(data):
+                same = groups and (groups[-1][1].get("poi_id") or groups[-1][1].get("name")) == (b.get("poi_id") or b.get("name"))
+                if same and groups[-1][0][-1] == i - 1:
+                    groups[-1][0].append(i)
+                else:
+                    groups.append(([i], b))
+            for idxs, b in groups:
+                nights = f"第 {idxs[0] + 1} 晚" if len(idxs) == 1 else f"第 {idxs[0] + 1}–{idxs[-1] + 1} 晚"
+                dates = [days[i].get("date", "") for i in idxs]
+                when = dates[0] if len(dates) == 1 else f"{dates[0]} 起 {len(dates)} 晚"
+                L.append(f"- **住宿 · {nights}**（{md_text(when)}）：{lodging_text(b)}")
+        elif base:
+            L.append(f"- **住宿**：{lodging_text(base)}")
         L.append("")
 
     weather = {w.get("date"): w for w in data.get("weather") or []}
@@ -597,11 +667,14 @@ def render_md(data: dict, base_dir: Path, bad_photos=frozenset()):
         if w:
             L.append(f"🌤 {md_text(w.get('day', ''))}{' / ' + md_text(w['night']) if w.get('night') else ''} {md_text(w.get('temp', ''))}")
             L.append("")
+        if per_day and day.get("base"):
+            L.append(f"🏨 今晚住：{lodging_text(day['base'])}")
+            L.append("")
         items = day.get("items") or []
         for ii, it in enumerate(items):
             t = it.get("type")
             if t == "leg":
-                a, b = leg_endpoints(items, ii, base)
+                a, b = leg_endpoints(items, ii, *bases[di])
                 L.append(leg_line(it, a, b))
                 continue
             if t == "note":

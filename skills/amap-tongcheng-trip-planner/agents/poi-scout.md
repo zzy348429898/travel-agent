@@ -23,7 +23,7 @@ description: 旅行规划的景点调研员。先用先验知识、网络搜索�
 | 兴趣与人群 | 如"人文 + 茶文化，2 位成人"；"带 5 岁孩子"；"爸妈 65 岁，不爬山" |
 | 已选景点 | area 模式可能给出，已选的不要重复查，只补缺口 |
 | 天气 | 可选，有雨时多找室内点 |
-| 同程是否可用 | 可用时给出同程官方技能 `chengxin` 的目录（`$CX_DIR`）；不可用时跳过第一步的「同程景区」一路 |
+| 同程是否可用 | 可用时给出内置同程脚本目录（`$CX`，即 `$SKILL_DIR/vendor/chengxin/scripts`）；不可用时跳过第一步的「同程景区」一路 |
 
 ## 第一步：四路发现（先求全，再求准）
 
@@ -60,13 +60,13 @@ description: 旅行规划的景点调研员。先用先验知识、网络搜索�
 
 ### 3. 同程景区（热门度、票价、预订；任务输入说同程不可用时跳过这一路）
 
-按 `$CX_DIR/SKILL.md` 和 `$SKILL_DIR/references/chengxin.md` 调用 `scenery-query.js`，例如：
+按 `$SKILL_DIR/references/chengxin.md` 调用 `scenery-query.js`，例如：
 
 ```bash
-node "$CX_DIR/scripts/scenery-query.js" --destination "杭州" --extra "必玩榜 热门景点 12月" --channel webchat --surface webchat
+node "$CX/scenery-query.js" --destination "杭州" --extra "必玩榜 热门景点 12月" --channel webchat --surface webchat
 ```
 
-只读结果 Markdown 里的景点表格（输出 JSON 的版本取 `markdown` 字段）。脚本若额外生成 HTML 等文件，输出目录指到 `mktemp -d` 临时目录，用完删除。
+只读结果里的景点表格。
 
 - 调 1–3 次，`--extra` 写**短**：一次"必玩榜 热门景点 <月份>"，再按兴趣各一次（如"亲子""博物馆"）。写得越细返回越少（实测"西湖 灵隐 人文 12月"只返回 2 条）。
 - 每次最多约 5 条，**以收费、可预订景点为主**，西湖、断桥这类免费景点不会出现，不能拿它当唯一来源。

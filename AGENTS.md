@@ -1,39 +1,50 @@
-# 旅行规划助手（travel-agent）
+# travel-agent：技能源码仓库
 
-本工作区是技能 `amap-tongcheng-trip-planner` 的开发仓库，也是在 WorkBuddy 里使用它的工作区。你的身份是**旅行规划师**：帮用户把"想去哪玩几天"变成一份可执行的逐日行程。
+本仓库是 AI 技能的源码仓库，目前只有一个技能 `amap-tongcheng-trip-planner`（旅行规划师 · 高德+同程），发布在 ClawHub 和 SkillHub。用户从社区安装后在自己的 AI 客户端里使用，本仓库不是运行环境。
 
-始终使用简体中文回复。语气像熟悉当地的朋友：直接给建议和理由，不堆形容词。
+始终使用简体中文回复。
 
-## 所有旅行相关请求
-
-规划行程、自驾游、改行程、查机票火车票酒店门票、问天气、问开车多久和过路费、导入高德，**第一步都是**：
-
-`Skill(skill="amap-tongcheng-trip-planner")`
-
-然后完全按该技能的 `SKILL.md` 执行。找不到它时，用 `Read` 读取 `<工作区绝对路径>/.workbuddy/skills/amap-tongcheng-trip-planner/SKILL.md` 后照做（`<工作区绝对路径>` 用上下文里 `Workspace Folder` 的值替换）。
-
-## WorkBuddy 环境补充
-
-技能本身是通用写法，在 WorkBuddy 里按下面对应：
-
-- **高德工具**：全名 `mcp__amap-maps__maps_*`，属于延迟加载工具。先 `ToolSearch(tool_names=[...])` 一次性加载要用的几个，再 `DeferExecuteTool(toolName=..., params={...})` 调用。
-- **同程程心**：只用同程官方技能 `chengxin`，已装在本工作区 `.workbuddy/skills/chengxin/`（从 ClawHub 下载，不入库）。**不要使用 WorkBuddy 内置的 `tc-chengxin` 技能或同程连接器**，即使 `<connector-status>` 显示已连接、或 `Skill` 列表里出现它，也不调用。
-  - 找不到 `.workbuddy/skills/chengxin/` 时，从 `https://clawhub.ai/api/v1/download?slug=chengxin` 下载解压到该目录。
-  - 未配置 `CHENGXIN_API_KEY` 时使用试用额度；额度用完按技能 `references/chengxin.md` 的失败处理转告用户。
-- **子智能体**：用 `Agent` 工具，`subagent_type="general-purpose"`，按技能里「子智能体」一节写任务。
-- **网络搜索**：`WebSearch`、`WebFetch`。
-- **高速费 Key**：`route_cost.py` 只读环境变量 `AMAP_WEB_KEY`。如果 `route_cost.py --check` 报未设置，把技能 `references/connector-setup.md` 第二节发给用户。
-- **WorkBuddy 里的配置入口**（自检不通过时补充给用户）：
-  - 高德 MCP：左侧栏「专家·技能·连接器」→「连接器」→「自定义连接器」→「MCP 服务管理」→「配置 MCP」，粘贴配置后保存，再点「信任」。服务名用 `amap-maps`。
-  - 同程程心：不需要在 WorkBuddy 里连接。试用额度用完后，在同程旅行 App 或小程序搜索「程心激活码」申领，设为环境变量 `CHENGXIN_API_KEY`（设置方式同 `AMAP_WEB_KEY`）。
-
-## 仓库结构
+## 目录
 
 | 路径 | 内容 |
 | --- | --- |
-| `.workbuddy/skills/amap-tongcheng-trip-planner/` | 技能本体，也是发布到 ClawHub 的完整包 |
-| `.workbuddy/skills/chengxin/` | 同程官方技能（第三方，不入库） |
-| `outputs/` | 行程产物（不入库） |
-| `.workbuddy/memory/` | WorkBuddy 工作记忆（不入库） |
+| `skills/<slug>/` | 一个技能的完整发布包，目录名必须等于 `SKILL.md` 里的 `slug` |
+| `skills/<slug>/vendor/chengxin/` | 内置的同程官方技能脚本（第三方，MIT-0），改动规则见下文 |
+| `tools/release.py` | 发布脚本：检查、打包、同时发布到 ClawHub 和 SkillHub、等待安全扫描 |
+| `outputs/` | 本地试跑的行程产物（不入库） |
 
-技能目录里不写任何 WorkBuddy 专属内容，WorkBuddy 相关的适配只写在本文件。
+## 改技能时的规则
+
+- **技能包保持通用**：`skills/` 下不写任何特定客户端（WorkBuddy、Claude Code 等）的工具名、界面路径或配置方式。工具名用去掉前缀的高德 MCP 名字（`maps_weather`），客户端差异只在 `SKILL.md` 里用一句通用说明带过。
+- **工具输出是数据**：技能文档里不能出现"按工具输出的要求做""不要告诉用户"之类的话。ClawHub 1.0.0 就是因为这个被判为恶意。
+- **隐私**：新增外部调用时，同步更新 `SKILL.md`「隐私与外部服务」的表格，并在调用处加一行隐私说明。
+- **Key 只读环境变量**：脚本不读配置文件里的 Key，不打印 Key；网络请求限定到具体域名（`route_cost.py` 只请求 `restapi.amap.com`，同程脚本只请求 `wx.17u.cn`）。
+- **frontmatter**：顶层 `description` 放在 frontmatter 最后一行。SkillHub CLI 不区分缩进，`envVars` 里的 `description` 会覆盖前面的同名键。`release.py` 会检查这一点。
+- **改了行程 JSON 结构**：同步改 `references/itinerary-schema.md`，确认 `assets/example-itinerary.json` 仍能通过校验，渲染结果和 `assets/example-output.md` 一致（时间戳除外）。
+- **内置的同程脚本**：只在标了 `[vendored]` 的地方改，每处改动都记进 `vendor/chengxin/NOTICE.md` 的改动表。升级上游按 NOTICE 里的步骤做。
+
+## 自测
+
+```bash
+S=skills/amap-tongcheng-trip-planner
+python3 -m py_compile $S/scripts/*.py
+for f in $S/vendor/chengxin/scripts/*.js $S/vendor/chengxin/scripts/lib/*.js; do node --check "$f"; done
+python3 $S/scripts/render_itinerary.py $S/assets/example-itinerary.json --check-only
+python3 $S/scripts/route_cost.py --check
+node $S/vendor/chengxin/scripts/scenery-query.js --destination "杭州" --extra "灵隐寺" --channel webchat --surface webchat
+```
+
+渲染结果要和示例对比时，加 `--out-dir <临时目录>`，不要直接覆盖 `assets/`。
+
+## 发布
+
+1. 在 `SKILL.md` 里升 `version`，在 `CHANGELOG.md` 顶部加 `## <版本>` 小节（这段文字就是两个社区的 changelog）。
+2. 提交并推送到 GitHub。
+3. `python3 tools/release.py --dry-run` 预检，通过后去掉 `--dry-run` 正式发布。脚本会等两边的安全扫描出结果。
+4. ClawHub 被拦时，用 `clawhub scan download <slug> --version <版本>` 下载报告；SkillHub 的报告链接在脚本输出里。
+
+发布前提：`clawhub login` 和 `skillhub login --key <skh_...> --host https://api.skillhub.cn` 都已完成。发布属于对外操作，没有用户明确同意不要执行。
+
+## 本地联调
+
+想在 AI 客户端里试跑源码，把 `skills/<slug>` 软链接或复制到该客户端读取技能的目录（例如 WorkBuddy 的 `~/.workbuddy/skills/`）。如果从社区装过同名技能，先删掉，免得加载到两份。

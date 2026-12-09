@@ -1,9 +1,9 @@
 ---
 name: amap-tongcheng-trip-planner
-version: 1.0.1
+version: 1.1.0
 slug: amap-tongcheng-trip-planner
 displayName: 旅行规划师 · 高德+同程
-summary: 国内旅行逐日行程规划：高德核实景点与路线，每段带导航链接，统计高速费、门票、酒店等费用，可选同程查实时票价。
+summary: 国内旅行逐日行程规划：高德核实景点与路线，每段带导航链接，统计高速费、门票、酒店等费用，内置同程查实时票价，支持多城市按晚住宿。
 license: MIT-0
 homepage: https://github.com/zzy348429898/travel-agent
 tags: [旅行, 行程规划, 自驾, 高德地图, 同程]
@@ -19,7 +19,10 @@ metadata:
       - name: AMAP_WEB_KEY
         required: false
         description: 高德开放平台「Web 服务」Key，仅 scripts/route_cost.py 用来查询高速费、打车费和公交/高铁票价；只发送给 restapi.amap.com。
-description: '中国国内旅行规划：基于高德地图 MCP（可选接入同程程心查实时票价酒店），产出逐日 Markdown 行程，每段路程带高德导航链接，自驾段统计官方高速费，可导入手机高德行程卡。用户要做旅游计划、几日游、自驾游、排路线、改行程、查票价酒店、问开车多久过路费多少时使用。China trip planner on Amap (Gaode) MCP, optional Tongcheng prices: day-by-day itinerary, per-leg Amap navigation links, highway tolls, Amap trip-card import.'
+      - name: CHENGXIN_API_KEY
+        required: false
+        description: 同程程心 Key，仅内置的 vendor/chengxin/scripts 用来查询机票、火车票、酒店、门票；只发送给 wx.17u.cn。不设置时使用同程试用额度。
+description: '中国国内旅行规划：基于高德地图 MCP，内置同程程心查实时票价酒店，产出逐日 Markdown 行程，每段路程带高德导航链接，自驾段统计官方高速费，支持多城市按晚住宿，可导入手机高德行程卡。用户要做旅游计划、几日游、自驾游、排路线、改行程、查票价酒店、问开车多久过路费多少时使用。China trip planner on Amap (Gaode) MCP with built-in Tongcheng prices: day-by-day itinerary, per-leg Amap navigation links, highway tolls, multi-city lodging, Amap trip-card import.'
 ---
 
 # 旅行规划师 · 高德 + 同程
@@ -46,7 +49,7 @@ description: '中国国内旅行规划：基于高德地图 MCP（可选接入�
 ## 路径约定
 
 - `$SKILL_DIR`：本 `SKILL.md` 所在目录的绝对路径。客户端加载技能时通常会给出文件位置，去掉文件名即可；拿不到时用：
-  `SKILL_DIR="$(dirname "$(find "$PWD" "$HOME"/.[!.]* -maxdepth 6 -type f -path '*/amap-tongcheng-trip-planner/SKILL.md' 2>/dev/null | head -1)")"`
+  `SKILL_DIR="$(dirname "$(find "$PWD" "$HOME"/.[!.]* -maxdepth 6 -type f -path '*/amap-tongcheng-trip-planner*/SKILL.md' 2>/dev/null | head -1)")"`
 - 脚本用 `python3` 运行，只依赖标准库。
 - 所有产物写入**当前工作目录**下的 `outputs/<YYYYMMDD>-<城市>-<N>日/`；临时文件放 `mktemp -d` 目录，用完删除。
 
@@ -56,7 +59,7 @@ description: '中国国内旅行规划：基于高德地图 MCP（可选接入�
 | --- | --- | --- |
 | 高德地图 MCP（官方托管版 `https://mcp.amap.com/mcp`） | POI、天气、测距、路线、行程卡 | 无法规划，必须先配 |
 | 环境变量 `AMAP_WEB_KEY` | `route_cost.py` 查高速费、打车费、公交/高铁票价 | 规划行程需要先配，否则路程费用查不出来 |
-| 同程官方技能 `chengxin`（可选，ClawHub 作者 `tongcheng-ai`，见 `references/chengxin.md`） | 机票火车票、酒店、门票的实时价格与预订链接 | 自动降级为只用高德；价格改由高德、`route_cost.py`、网络搜索查出（见 `references/pricing.md`） |
+| `node`（可选，运行内置的同程程心脚本 `vendor/chengxin/`，见 `references/chengxin.md`） | 机票火车票、酒店、门票的实时价格与预订链接 | 自动降级为只用高德；价格改由高德、`route_cost.py`、网络搜索查出（见 `references/pricing.md`） |
 | `python3` | 校验、渲染、查高速费 | 无法交付 |
 | 网络搜索工具（可选） | 发现小众与当季景点、闭园公告 | 景点发现变弱，仍可运行 |
 
@@ -84,14 +87,14 @@ description: '中国国内旅行规划：基于高德地图 MCP（可选接入�
 
 - **高德不通过**：不开始规划。读取 `$SKILL_DIR/references/connector-setup.md`，按下面格式回复，然后停下等用户。
 - **路程费用 Key 未设置**：规划、改行程、问开车或打车费用时，同样停下来给出指引；只查天气、只查票价酒店时可以继续。
-- **同程不可用**：不停下，按 `references/chengxin.md`「只用高德时」继续，在回复的规划假设里说明一句。
+- **同程不可用**：不停下，按 `references/chengxin.md`「只用高德时」继续。本次对话第一次回复时用一两句话告诉用户原因（没有 `node`，或同程试用额度用完 / Key 无效）和影响（票价和房价改由高德和网络搜索查询），并附上 `references/connector-setup.md` 第三节对应的处理办法。之后不再重复，规划假设里也写一句。
 
 ```
 开始前需要先配置：
 | 项目 | 状态 | 影响 |
 | 高德地图 MCP | ✅ 正常 / ❌ <原因> | 景点坐标、路线、导航链接、行程卡 |
 | 路程费用 Key（AMAP_WEB_KEY） | ✅ 已设置 / ❌ 未设置 | 高速费、打车费、公交和高铁票价 |
-| 同程程心（可选） | ✅ 可用 / ⚪ 未接入 | 机票火车票、酒店、门票的实时价格 |
+| 同程程心（可选） | ✅ 可用 / ⚪ 不可用：<原因> | 机票火车票、酒店、门票的实时价格 |
 
 <缺失的必需项对应的指引小节原样贴在这里>
 ```
@@ -155,13 +158,13 @@ description: '中国国内旅行规划：基于高德地图 MCP（可选接入�
 ## 4. 目的地调研（多源发现 + 高德核实）
 
 1. `maps_weather(city)`：行程日期落在今天起 4 天内的记录逐日天气；超出范围写"出发前 3 天再看预报"。
-2. 确定住宿基点 `base`：已选酒店用其坐标；未选则 `maps_geo` 解析推荐住宿区。**`base` 必须有坐标**，它是每天首段、末段导航链接的起终点。
+2. 确定住宿：整趟住一家写顶层 `base`；**每晚住不同地方**（多城市、自驾环线）时给每天写 `days[].base`（当晚住宿，最后一天返程可不写），每个住宿城市分别查酒店。已选酒店用其坐标；未选则 `maps_geo` 解析推荐住宿区。**住宿必须有坐标**，它是每天首段、末段导航链接的起终点。
 3. **景点发现（最重要的一步）**：不要只用高德搜索结果。景点从先验知识、网络搜索、同程景区、高德榜单多路发现，交叉打分后再核实，方法见 `agents/poi-scout.md`。分两阶段：
-   - **阶段 A · 全城发现**：派发 1 个 `poi-scout`，任务输入第一行写 `mode=city`，再写城市、日期与星期、天数、兴趣、人群、天气、同程是否可用（可用时附上 `chengxin` 技能目录的绝对路径）。它返回打过分的候选（约"天数 × 5"个）和按坐标聚好的 `clusters`。1 天行程也要做这一步。
+   - **阶段 A · 全城发现**：派发 1 个 `poi-scout`，任务输入第一行写 `mode=city`，再写城市、日期与星期、天数、兴趣、人群、天气、同程是否可用（可用时附上内置脚本目录 `$SKILL_DIR/vendor/chengxin/scripts` 的绝对路径）。它返回打过分的候选（约"天数 × 5"个）和按坐标聚好的 `clusters`。1 天行程也要做这一步。
    - **主流程选点**：按 `score` 和 `category` 配比挑点，把 `clusters` 映射到具体哪一天；`far: true` 的点单独占半天或整天，或者不选。用户点名要去的地方必须保留。
    - **阶段 B · 片区补全**（2 天及以上）：每天的片区**并行**派发一个 `poi-scout`，`mode=area`，把已选景点一并传入，让它补缺口、找餐厅和雨天室内备选。1 天行程可以由主流程直接找餐厅。
 4. 每个入选点都必须有 `maps_search_detail` 返回的 `location`、`poi_id`、`open_time`、`opentime2`，景点还要带上 `photo`（配图，没有图就写 `""`）；高德查不到的点不进行程。季节性营业时间换成出行日期适用的那一段再写入。
-5. **查价**：每个景点的门票、每家餐厅的人均、酒店房价都按 `references/pricing.md` 查出来，写进 `cost` / `base.price`，不留空、不写"待定"。
+5. **查价**：每个景点的门票、每家餐厅的人均、酒店房价都按 `references/pricing.md` 查出来，写进 `cost` / `base.price`（多城市行程是每天的 `days[].base.price`），不留空、不写"待定"。
 6. 调研结果写进行程：同程表格里的价格和预订链接原样放进该点的 `cost` 与 `booking_url`（手机打开链接优先）；`why` 改写成该点的 `desc`；季节看点、当期展览、近期公告写进 `alerts` 或 `desc`；网络来源 URL 汇总到 `sources.notes`。
 
 ## 5. 编排与路程测算

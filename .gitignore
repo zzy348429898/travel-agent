@@ -11,7 +11,7 @@
 *.swo
 *~
 
-# Python（drive_cost.py / render_itinerary.py 运行产生）
+# Python（脚本运行产生）
 __pycache__/
 *.py[cod]
 .venv/
@@ -33,11 +33,10 @@ temp/
 # 行程产物
 outputs/
 
-# 智能体工作记忆
-.workbuddy/memory/
+# AI 客户端的本地工作区数据（WorkBuddy 等），不属于技能源码
+.workbuddy/
+.codebuddy/
 
 # Kiro 本地配置
 .kiro/
 
-# 第三方技能：同程官方 chengxin（从 ClawHub 安装，不随本仓库发布）
-.workbuddy/skills/chengxin/
